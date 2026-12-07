@@ -4,13 +4,13 @@ import { Letter } from '../lib/data'
 export default function OpenWhen({ letters }: { letters: Letter[] }) {
   const [open, setOpen] = useState<string | null>(null)
   return (
-    <section className="mx-auto max-w-md p-5">
-      <h2 className="mb-4 text-center font-hand text-4xl text-hiero">Open When...</h2>
+    <section className="mx-auto max-w-xl p-5">
+      <h2 className="mb-4 text-center font-hand text-4xl text-hiero">Open When...</h2><p className="-mt-2 mb-4 text-center">Tap an envelope to read it.</p>
       <div className="grid grid-cols-2 gap-3">
         {letters.map(l => (
           <button key={l.id} onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}
-            className="rounded-lg bg-cream p-3 text-left shadow transition active:scale-95">
-            {open === l.id ? <MailOpen className="text-hiero" /> : <Mail className="text-sky" />}
+            className="rounded-xl border-2 border-hiero/30 bg-cream p-4 text-left shadow-md transition active:scale-95">
+            {open === l.id ? <MailOpen className="text-hiero" /> : <Mail className="text-hiero" />}
             <span className="mt-1 block font-bold">{l.occasion}</span>
           </button>))}
       </div>
