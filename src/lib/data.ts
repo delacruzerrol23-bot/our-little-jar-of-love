@@ -28,22 +28,44 @@ export const PLACEHOLDER = {
   ].map(([occasion, body], i) => ({ id: 'l' + i, occasion, body })) as Letter[],
 }
 
-// Loads from Supabase when configured; falls back to placeholders so the site works out of the box.
+export type Content = typeof PLACEHOLDER
+export const localMode = !supabase
+const LS = 'jar:local'
+type Local = { intro?: string; notes?: Note[]; letters?: Letter[] }
+const getL = (): Local => { try { return JSON.parse(localStorage.getItem(LS) || '{}') } catch { return {} } }
+const setL = (l: Local) => localStorage.setItem(LS, JSON.stringify(l))
+
+// raw=true (admin) shows only real database rows; visitors fall back to placeholders when a table is empty.
+export async function loadContent(raw = false): Promise<Content> {
+  if (!supabase) { const l = getL(); return { ...PLACEHOLDER, intro: l.intro ?? PLACEHOLDER.intro, notes: l.notes ?? PLACEHOLDER.notes, letters: l.letters ?? PLACEHOLDER.letters } }
+  const [c, n, l, s] = await Promise.all([
+    supabase.from('categories').select('*').order('sort'), supabase.from('notes').select('*').order('created_at'),
+    supabase.from('letters').select('*').order('sort'), supabase.from('settings').select('*')])
+  const intro = s.data?.find(r => r.key === 'intro_message')?.value
+  const pick = <T,>(rows: T[] | null, f: T[]): T[] => (rows?.length || raw ? rows || [] : f)
+  return { intro: intro || (raw ? '' : PLACEHOLDER.intro), categories: c.data?.length ? c.data : PLACEHOLDER.categories,
+    notes: pick(n.data, PLACEHOLDER.notes), letters: pick(l.data, PLACEHOLDER.letters) }
+}
 export function useContent() {
-  const [d, setD] = useState(PLACEHOLDER)
-  useEffect(() => {
-    if (!supabase) return
-    ;(async () => {
-      const [c, n, l, s] = await Promise.all([
-        supabase!.from('categories').select('*').order('sort'), supabase!.from('notes').select('*'),
-        supabase!.from('letters').select('*').order('sort'), supabase!.from('settings').select('*')])
-      const intro = s.data?.find(r => r.key === 'intro_message')?.value
-      setD({ intro: intro || PLACEHOLDER.intro, categories: c.data?.length ? c.data : PLACEHOLDER.categories,
-        notes: n.data?.length ? n.data : PLACEHOLDER.notes, letters: l.data?.length ? l.data : PLACEHOLDER.letters })
-    })()
-  }, [])
+  const [d, setD] = useState<Content>(PLACEHOLDER)
+  useEffect(() => { loadContent().then(setD) }, [])
   return d
 }
+export type Table = 'notes' | 'letters'
+export const save = {
+  async intro(v: string) { if (supabase) await supabase.from('settings').upsert({ key: 'intro_message', value: v }); else setL({ ...getL(), intro: v }) },
+  async upsert(t: Table, row: Record<string, any>) {
+    if (supabase) { const { id, ...rest } = row; if (id) await supabase.from(t).update(rest).eq('id', id); else await supabase.from(t).insert(rest); return }
+    const l = getL(); const list: any[] = [...(l[t] ?? PLACEHOLDER[t])]; const i = list.findIndex(x => x.id === row.id)
+    if (i >= 0) list[i] = { ...list[i], ...row }; else list.push({ ...row, id: 'x' + Date.now() })
+    setL({ ...l, [t]: list })
+  },
+  async remove(t: Table, id: string) {
+    if (supabase) { await supabase.from(t).delete().eq('id', id); return }
+    const l = getL(); setL({ ...l, [t]: [...(l[t] ?? PLACEHOLDER[t])].filter((x: any) => x.id !== id) })
+  },
+}
+export const resetLocal = () => localStorage.removeItem(LS)
 
 const read = <T,>(k: string, f: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') as T } catch { return f } }
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* storage unavailable */ } }
